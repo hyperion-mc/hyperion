@@ -287,6 +287,54 @@ impl FusedIterator for PaletteIntoIter {}
 mod tests {
     use super::*;
 
+    /// 0 (air) is also the value of the unused palette entries.
+    #[test]
+    fn test_air_in_a_solid_section() {
+        let mut container = PalettedContainer::Single(1);
+        unsafe {
+            assert_eq!(container.set_unchecked(0, 0), 1);
+            assert_eq!(container.unique_count(), 2);
+            assert_eq!(container.instances_of(BlockState::AIR).count(), 1);
+
+            assert_eq!(container.set_unchecked(1, 10), 1);
+        }
+        assert_eq!(container.get(0), 0);
+        assert_eq!(container.get(1), 10);
+        assert_eq!(container.get(2), 1);
+    }
+
+    /// Every container must behave like a plain array, whatever the order of the changes.
+    #[test]
+    fn test_same_as_array() {
+        // xorshift, so that the test always does the same changes
+        let mut state = 1_u32;
+        let mut random = |below: u16| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            u16::try_from(state % u32::from(below)).unwrap()
+        };
+
+        // up to 24 different values, so that some containers become `Direct`
+        for values in 1..=24 {
+            for _ in 0..20 {
+                let first = random(values);
+                let mut container = PalettedContainer::Single(first);
+                let mut expected = vec![first; LEN];
+
+                for _ in 0..100 {
+                    let index = usize::from(random(32));
+                    let value = random(values);
+                    let previous = unsafe { container.set_unchecked(index, value) };
+                    assert_eq!(previous, expected[index]);
+                    expected[index] = value;
+                }
+
+                assert!(container.iter().eq(expected.iter().copied()));
+            }
+        }
+    }
+
     #[test]
     fn test_unique_count() {
         // Test Single
