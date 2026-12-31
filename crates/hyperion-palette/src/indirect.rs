@@ -38,7 +38,11 @@ impl Indirect {
             clippy::cast_possible_truncation,
             reason = "idx is [0, 16) which is a valid u8"
         )]
-        mask.first_set().map(|idx| idx as u8)
+        let idx = mask.first_set()? as u8;
+
+        // The entries after `palette_len` are not in use yet. They hold 0, which is also
+        // the block state of air, and will be overwritten by the next new block state.
+        (idx < self.palette_len).then_some(idx)
     }
 
     pub unsafe fn get_unchecked(&self, index: usize) -> Data {
